@@ -1,3 +1,56 @@
+// بک اند:
+import express from 'express';
+import { UAParser } from 'ua-parser-js';
+
+const app = express();
+app.set('trust proxy', true);
+app.use(express.json());
+
+const esc = s => String(s ?? '-').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function tg(text) {
+  fetch(`https://api.telegram.org/bot${process.env.TG_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      chat_id: process.env.TG_CHAT_ID,
+      text, parse_mode: 'HTML', disable_web_page_preview: true
+    })
+  }).catch(() => {}); // خطای تلگرام نباید اپ را خراب کند
+}
+
+app.post('/api/log', (req, res) => {
+  const { type, sid, question, answer, page } = req.body;
+  const ua = new UAParser(req.get('user-agent')).getResult();
+  const device = [ua.device.vendor, ua.device.model].filter(Boolean).join(' ') || ua.device.type || 'نامشخص';
+  const time = new Date().toLocaleString('fa-IR', { timeZone: 'Asia/Tehran' });
+
+  const head = `<b>${type === 'session_start' ? '🟢 ورود جدید' : '📝 پاسخ جدید'}</b>\n` +
+               `🆔 <code>${esc(sid)}</code>\n`;
+
+  const info =
+    `📱 ${esc(device)}\n` +
+    `💻 ${esc(ua.os.name)} ${esc(ua.os.version)} | ${esc(ua.browser.name)} ${esc(ua.browser.major)}\n` +
+    `🌐 <code>${esc(req.ip)}</code>\n` +
+    `🕒 ${esc(time)}`;
+
+  const body = type === 'answer'
+    ? `\n\n❓ ${esc(question)}\n✅ <b>${esc(answer)}</b>`
+    : '';
+
+  tg(head + info + body);
+  res.sendStatus(204);
+});
+
+// فرانت:
+const sid = crypto.randomUUID();
+const log = d => navigator.sendBeacon('/api/log',
+  new Blob([JSON.stringify({sid, ...d})], {type: 'application/json'}));
+
+log({ type: 'session_start', page: location.pathname });
+// بعد از هر جواب:
+log({ type: 'answer', question: q.text, answer: chosen });
+
 const { UAParser } = require('ua-parser-js');
 
 function esc(s) {
